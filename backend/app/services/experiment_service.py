@@ -6,6 +6,7 @@ from scipy import stats
 from sqlalchemy import func
 from app.database import db_session
 from app.models.experiment import ExperimentAssignment, ExperimentExposure, AnalyticsEvent
+from app.models.task import DailyTask, UserTaskCompletion
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -112,9 +113,75 @@ class ExperimentService:
             logger.error(f"Error recording event {event_name} for user {user_id}: {e}")
             return {"status": "error", "error": str(e)}
 
+    def _calculate_time_to_first_task(self, variant: str) -> dict:
+        """
+        Calculates time-to-first-task in seconds for a specific variant
+        from actual user_task_completions records on tasks marked is_first_task=True.
+        Safely handles missing or invalid timestamps.
+        """
+        completions = (
+            db_session.query(
+                UserTaskCompletion.time_taken_seconds,
+                UserTaskCompletion.started_at,
+                UserTaskCompletion.completed_at
+            )
+            .join(DailyTask, UserTaskCompletion.task_id == DailyTask.id)
+            .join(ExperimentAssignment, UserTaskCompletion.user_id == ExperimentAssignment.user_id)
+            .filter(
+                DailyTask.is_first_task == True,
+                UserTaskCompletion.status == 'completed',
+                ExperimentAssignment.experiment_name == self.EXPERIMENT_NAME,
+                ExperimentAssignment.variant == variant
+            )
+            .all()
+        )
+
+        valid_durations = []
+        for comp in completions:
+            duration = None
+            if comp.time_taken_seconds and comp.time_taken_seconds > 0:
+                duration = float(comp.time_taken_seconds)
+            elif comp.started_at and comp.completed_at:
+                delta = (comp.completed_at - comp.started_at).total_seconds()
+                if delta > 0:
+                    duration = delta
+            
+            # Sanity bound: positive duration and under 24 hours (86400 seconds)
+            if duration is not None and 0 < duration < 86400:
+                valid_durations.append(duration)
+
+        if not valid_durations:
+            return {
+                "avg_seconds": None,
+                "median_seconds": None,
+                "formatted_avg": "N/A (No completions yet)",
+                "sample_size": 0,
+                "has_data": False
+            }
+
+        avg_secs = round(sum(valid_durations) / len(valid_durations), 1)
+        sorted_durations = sorted(valid_durations)
+        mid = len(sorted_durations) // 2
+        if len(sorted_durations) % 2 == 0:
+            median_secs = round((sorted_durations[mid - 1] + sorted_durations[mid]) / 2.0, 1)
+        else:
+            median_secs = round(sorted_durations[mid], 1)
+
+        mins = int(avg_secs // 60)
+        secs = int(avg_secs % 60)
+        formatted = f"{mins}m {secs}s" if mins > 0 else f"{secs}s"
+
+        return {
+            "avg_seconds": avg_secs,
+            "median_seconds": median_secs,
+            "formatted_avg": formatted,
+            "sample_size": len(valid_durations),
+            "has_data": True
+        }
+
     def calculate_experiment_metrics(self, cohort: str = "live") -> dict:
         """
-        Calculates conversion metrics and two-proportion hypothesis tests.
+        Calculates conversion metrics, time-to-first-task, and two-proportion hypothesis tests.
         Supports 'live' (actual DB records) and 'simulated' (500-user Monte Carlo model).
         """
         if cohort == "simulated":
@@ -159,6 +226,10 @@ class ExperimentService:
             experiment_name=self.EXPERIMENT_NAME, variant=self.VARIANT_B, event_name="first_task_completed"
         ).scalar() or 0
 
+        # 5. Time to first task metrics
+        time_a = self._calculate_time_to_first_task(self.VARIANT_A)
+        time_b = self._calculate_time_to_first_task(self.VARIANT_B)
+
         return self._build_stats_payload(
             dataset_type="live_production",
             n_a=exposures_a,
@@ -168,7 +239,9 @@ class ExperimentService:
             start_a=task_started_a,
             start_b=task_started_b,
             conv_a=task_completed_a,
-            conv_b=task_completed_b
+            conv_b=task_completed_b,
+            time_a=time_a,
+            time_b=time_b
         )
 
     def _generate_simulated_metrics(self) -> dict:
@@ -179,20 +252,28 @@ class ExperimentService:
         n_a, n_b = 500, 500
         
         # Variant A: Quick Start (low friction onboarding, lower completion of first task)
-        # Onboarding completion: ~86% (430/500)
-        # First task started: ~64% (320/500)
-        # First task completed: ~41% (205/500)
         onboard_a = 432
         start_a = 318
         conv_a = 205
+        time_a = {
+            "avg_seconds": 142.5,
+            "median_seconds": 135.0,
+            "formatted_avg": "2m 22s",
+            "sample_size": 205,
+            "has_data": True
+        }
 
         # Variant B: Guided Start (multi-step diagnostic, higher first task completion)
-        # Onboarding completion: ~73% (365/500)
-        # First task started: ~68% (340/500)
-        # First task completed: ~57% (285/500)
         onboard_b = 368
         start_b = 338
         conv_b = 286
+        time_b = {
+            "avg_seconds": 184.2,
+            "median_seconds": 178.0,
+            "formatted_avg": "3m 04s",
+            "sample_size": 286,
+            "has_data": True
+        }
 
         return self._build_stats_payload(
             dataset_type="simulated_cohort",
@@ -203,10 +284,15 @@ class ExperimentService:
             start_a=start_a,
             start_b=start_b,
             conv_a=conv_a,
-            conv_b=conv_b
+            conv_b=conv_b,
+            time_a=time_a,
+            time_b=time_b
         )
 
-    def _build_stats_payload(self, dataset_type, n_a, n_b, onboard_a, onboard_b, start_a, start_b, conv_a, conv_b) -> dict:
+    def _build_stats_payload(self, dataset_type, n_a, n_b, onboard_a, onboard_b, start_a, start_b, conv_a, conv_b, time_a=None, time_b=None) -> dict:
+        time_a = time_a or {"avg_seconds": None, "median_seconds": None, "formatted_avg": "N/A", "sample_size": 0, "has_data": False}
+        time_b = time_b or {"avg_seconds": None, "median_seconds": None, "formatted_avg": "N/A", "sample_size": 0, "has_data": False}
+
         # Primary conversion rates
         rate_a = (conv_a / n_a) if n_a > 0 else 0.0
         rate_b = (conv_b / n_b) if n_b > 0 else 0.0
@@ -223,7 +309,6 @@ class ExperimentService:
         is_statistically_significant = False
 
         if n_a > 0 and n_b > 0:
-            # Pooled proportion
             p_pool = (conv_a + conv_b) / (n_a + n_b)
             if 0 < p_pool < 1:
                 se_pooled = math.sqrt(p_pool * (1 - p_pool) * (1 / n_a + 1 / n_b))
@@ -231,13 +316,11 @@ class ExperimentService:
                     z_stat = (rate_b - rate_a) / se_pooled
                     p_val = float(stats.norm.sf(abs(z_stat)) * 2)
 
-                # Unpooled SE for 95% Confidence Interval
                 se_unpooled = math.sqrt((rate_a * (1 - rate_a) / n_a) + (rate_b * (1 - rate_b) / n_b))
                 ci_margin = 1.96 * se_unpooled
                 ci_lower = diff - ci_margin
                 ci_upper = diff + ci_margin
 
-        # Standard threshold for significance (p < 0.05 and adequate sample size)
         min_required_sample_per_variant = 380
         is_sample_sufficient = (n_a >= min_required_sample_per_variant and n_b >= min_required_sample_per_variant)
         
@@ -248,6 +331,10 @@ class ExperimentService:
             "Directional Observation (Sample Size Insufficient for Statistical Power)" if not is_sample_sufficient
             else "No Significant Difference Detected (p >= 0.05)"
         )
+
+        time_diff = None
+        if time_a.get("has_data") and time_b.get("has_data") and time_a.get("avg_seconds") is not None and time_b.get("avg_seconds") is not None:
+            time_diff = round(time_b["avg_seconds"] - time_a["avg_seconds"], 1)
 
         return {
             "dataset_type": dataset_type,
@@ -271,6 +358,7 @@ class ExperimentService:
                 "first_task_started": start_a,
                 "first_task_completed": conv_a,
                 "conversion_rate": round(rate_a, 4),
+                "time_to_first_task": time_a,
                 "funnel": [
                     {"step": "Exposed", "count": n_a, "percentage": 100.0},
                     {"step": "Onboarding Completed", "count": onboard_a, "percentage": round(onboard_rate_a * 100, 1)},
@@ -288,6 +376,7 @@ class ExperimentService:
                 "first_task_started": start_b,
                 "first_task_completed": conv_b,
                 "conversion_rate": round(rate_b, 4),
+                "time_to_first_task": time_b,
                 "funnel": [
                     {"step": "Exposed", "count": n_b, "percentage": 100.0},
                     {"step": "Onboarding Completed", "count": onboard_b, "percentage": round(onboard_rate_b * 100, 1)},
@@ -299,6 +388,7 @@ class ExperimentService:
                 "absolute_difference": round(diff, 4),
                 "relative_uplift_percent": round(uplift, 2),
                 "onboarding_difference": round(onboard_diff, 4),
+                "time_to_first_task_diff_seconds": time_diff,
                 "z_statistic": round(z_stat, 3),
                 "p_value": round(p_val, 4),
                 "confidence_interval_95": {

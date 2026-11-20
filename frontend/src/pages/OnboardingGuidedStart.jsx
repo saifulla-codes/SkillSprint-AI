@@ -8,7 +8,6 @@ import {
   Code2, 
   ArrowRight, 
   ArrowLeft, 
-  Sliders, 
   CheckCircle2, 
   Split, 
   Clock, 
@@ -28,7 +27,7 @@ export default function OnboardingGuidedStart({ onComplete }) {
   const [selectedTech, setSelectedTech] = useState(['Python']);
   const [learningStyle, setLearningStyle] = useState('hands_on');
   const [dailyMinutes, setDailyMinutes] = useState(25);
-  const [weeklyHours, setWeeklyHours] = useState(5);
+  const [weeklyHours] = useState(5);
 
   useEffect(() => {
     // Log idempotent exposure event to Variant B

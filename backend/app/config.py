@@ -20,4 +20,6 @@ class Config:
     
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
     
+    CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000").split(",") if o.strip()]
+    
     PORT = int(os.getenv("PORT", 5001))

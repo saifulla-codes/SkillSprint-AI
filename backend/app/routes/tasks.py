@@ -6,6 +6,7 @@ from app.models.user import User, UserProfile
 from app.models.task import DailyTask, UserTaskCompletion
 from app.models.roadmap import LearningRoadmap, RoadmapMilestone
 from app.services.experiment_service import experiment_service
+from app.services.code_evaluator import execute_code_validation
 
 tasks_bp = Blueprint('tasks', __name__, url_prefix='/api/v1/tasks')
 
@@ -85,6 +86,27 @@ def start_task(task_id: int):
     }), 200
 
 
+@tasks_bp.route('/<int:task_id>/validate', methods=['POST'])
+@jwt_required()
+def validate_task_code(task_id: int):
+    task = db_session.query(DailyTask).filter_by(id=task_id).first()
+    if not task:
+        return jsonify({"error": "Task not found"}), 404
+
+    data = request.get_json() or {}
+    code = data.get('code', '')
+    if not code or not code.strip():
+        return jsonify({
+            "success": False,
+            "all_passed": False,
+            "error": "No code submitted for validation",
+            "tests": []
+        }), 400
+
+    result = execute_code_validation(code, task.test_cases or [])
+    return jsonify(result), 200
+
+
 @tasks_bp.route('/<int:task_id>/complete', methods=['POST'])
 @jwt_required()
 def complete_task(task_id: int):
@@ -96,6 +118,15 @@ def complete_task(task_id: int):
     task = db_session.query(DailyTask).filter_by(id=task_id).first()
     if not task:
         return jsonify({"error": "Task not found"}), 404
+
+    # If test cases are defined and code is submitted, validate before completing
+    if task.test_cases and submitted_code:
+        validation_res = execute_code_validation(submitted_code, task.test_cases)
+        if not validation_res.get("all_passed"):
+            return jsonify({
+                "error": "Code validation failed. All test cases must pass before completion.",
+                "validation": validation_res
+            }), 400
 
     completion = db_session.query(UserTaskCompletion).filter_by(user_id=user_id, task_id=task_id).first()
     if not completion:

@@ -15,7 +15,7 @@ import Sidebar from './components/Sidebar';
 import ExperimentModal from './components/ExperimentModal';
 
 function AppContent() {
-  const { user, variant, token, onboardingCompleted, isLoading } = useAuth();
+  const { variant, token, onboardingCompleted, isLoading } = useAuth();
   
   // App views: 'dashboard', 'roadmap', 'tasks', 'experiment', 'ai-assistant', 'settings'
   const [currentView, setCurrentView] = useState('dashboard');

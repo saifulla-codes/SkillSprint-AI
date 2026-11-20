@@ -7,11 +7,9 @@ import {
   RotateCcw, 
   Bot, 
   Clock, 
-  Award, 
   Send, 
   Sparkles, 
   AlertCircle, 
-  ChevronDown,
   Terminal,
   FileCode2,
   X
@@ -22,6 +20,7 @@ export default function TaskArena() {
   const [selectedTask, setSelectedTask] = useState(null);
   const [code, setCode] = useState('');
   const [testResults, setTestResults] = useState(null);
+  const [isRunningTests, setIsRunningTests] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionSuccess, setSubmissionSuccess] = useState(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -35,27 +34,6 @@ export default function TaskArena() {
 
   // Timer reference
   const timerRef = useRef(null);
-
-  useEffect(() => {
-    loadTasks();
-    return () => clearInterval(timerRef.current);
-  }, []);
-
-  const loadTasks = async () => {
-    setIsLoading(true);
-    try {
-      const res = await api.getTodayTasks();
-      const taskList = res.tasks || [];
-      setTasks(taskList);
-      if (taskList.length > 0) {
-        selectTask(taskList[0]);
-      }
-    } catch (err) {
-      console.error("Failed to load tasks:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const selectTask = (task) => {
     setSelectedTask(task);
@@ -74,35 +52,54 @@ export default function TaskArena() {
     }, 1000);
   };
 
+  const loadTasks = async () => {
+    try {
+      const res = await api.getTodayTasks();
+      const taskList = res.tasks || [];
+      setTasks(taskList);
+      if (taskList.length > 0) {
+        selectTask(taskList[0]);
+      }
+    } catch (err) {
+      console.error("Failed to load tasks:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadTasks();
+    return () => clearInterval(timerRef.current);
+  }, []);
+
   const formatTime = (secs) => {
     const mins = Math.floor(secs / 60);
     const s = secs % 60;
     return `${mins.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  const handleRunTests = () => {
-    if (!selectedTask || !selectedTask.test_cases) return;
-
-    // Simulate/evaluate tests against expectations
-    const testCases = selectedTask.test_cases;
-    const results = testCases.map((tc, idx) => {
-      // Basic check: if student wrote code that doesn't just pass
-      const isPass = code.trim().length > 30 && !code.includes('pass\n');
-      return {
-        id: idx + 1,
-        description: tc.description,
-        input: tc.input,
-        expected: tc.expected,
-        actual: isPass ? tc.expected : 'None (pass statement encountered)',
-        passed: isPass
-      };
-    });
-
-    const allPassed = results.every(r => r.passed);
-    setTestResults({
-      allPassed,
-      tests: results
-    });
+  const handleRunTests = async () => {
+    if (!selectedTask) return;
+    setIsRunningTests(true);
+    try {
+      const res = await api.validateTask(selectedTask.id, { code });
+      setTestResults({
+        allPassed: res.all_passed,
+        error: res.error,
+        tests: res.tests || [],
+        executionTimeMs: res.execution_time_ms,
+        sandboxTier: res.sandbox_tier,
+        sandboxLimitation: res.sandbox_limitation
+      });
+    } catch (err) {
+      setTestResults({
+        allPassed: false,
+        error: err.data?.error || err.message || 'Execution error',
+        tests: err.data?.validation?.tests || []
+      });
+    } finally {
+      setIsRunningTests(false);
+    }
   };
 
   const handleSubmitSolution = async () => {
@@ -128,6 +125,13 @@ export default function TaskArena() {
       setTasks(prev => prev.map(t => t.id === selectedTask.id ? { ...t, user_status: 'completed' } : t));
     } catch (err) {
       console.error("Submission failed:", err);
+      if (err.data?.validation) {
+        setTestResults({
+          allPassed: false,
+          error: err.data?.error || "Validation failed before completion",
+          tests: err.data?.validation?.tests || []
+        });
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -283,24 +287,62 @@ export default function TaskArena() {
                 ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-300' 
                 : 'bg-rose-950/30 border-rose-500/40 text-rose-300'
             }`}>
-              <div className="flex items-center space-x-2 font-bold text-xs mb-2">
-                {testResults.allPassed ? (
-                  <>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>All Automated Test Cases Passed!</span>
-                  </>
-                ) : (
-                  <>
-                    <AlertCircle className="w-4 h-4 text-rose-400" />
-                    <span>Some Test Cases Failed or Code Incomplete</span>
-                  </>
+              <div className="flex items-center justify-between font-bold text-xs mb-2">
+                <div className="flex items-center space-x-2">
+                  {testResults.allPassed ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                      <span>All Automated Test Cases Passed!</span>
+                    </>
+                  ) : (
+                    <>
+                      <AlertCircle className="w-4 h-4 text-rose-400" />
+                      <span>Automated Test Evaluation Failed</span>
+                    </>
+                  )}
+                </div>
+                {testResults.executionTimeMs !== undefined && (
+                  <span className="font-mono text-[10px] text-slate-400">
+                    {testResults.executionTimeMs} ms
+                  </span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-300">
-                {testResults.allPassed 
-                  ? 'Your solution meets all boundary constraints. You can now submit to complete the challenge.'
-                  : 'Please check your calculation logic or ask the Gemini AI Tutor for a hint.'}
-              </p>
+
+              {testResults.error && (
+                <div className="text-[11px] font-mono text-rose-300 mb-2 p-2 rounded bg-rose-950/40 border border-rose-500/30">
+                  {testResults.error}
+                </div>
+              )}
+
+              {testResults.tests && testResults.tests.length > 0 && (
+                <div className="space-y-1.5 mt-2">
+                  {testResults.tests.map((t, idx) => (
+                    <div
+                      key={idx}
+                      className={`p-2 rounded text-[11px] font-mono border ${
+                        t.passed
+                          ? 'bg-emerald-950/30 border-emerald-500/20 text-emerald-300'
+                          : 'bg-rose-950/30 border-rose-500/20 text-rose-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between font-semibold">
+                        <span>{t.passed ? '✓ Passed' : '✗ Failed'}: {t.description}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-1 flex flex-wrap gap-x-3">
+                        <span>Input: <span className="text-slate-200">{t.input}</span></span>
+                        <span>Expected: <span className="text-emerald-300">{t.expected}</span></span>
+                        <span>Actual: <span className={t.passed ? "text-emerald-300" : "text-rose-300"}>{t.actual}</span></span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {testResults.sandboxLimitation && (
+                <div className="text-[9px] text-slate-500 mt-2 font-mono">
+                  Sandbox Tier: {testResults.sandboxTier}
+                </div>
+              )}
             </div>
           )}
 
@@ -352,10 +394,20 @@ export default function TaskArena() {
           <div className="h-16 border-t border-white/10 px-6 flex items-center justify-between bg-slate-950">
             <button
               onClick={handleRunTests}
-              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center space-x-2 border border-slate-700 transition-colors"
+              disabled={isRunningTests}
+              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center space-x-2 border border-slate-700 transition-colors disabled:opacity-50"
             >
-              <Play className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Run Test Cases</span>
+              {isRunningTests ? (
+                <>
+                  <div className="w-3.5 h-3.5 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin"></div>
+                  <span>Evaluating...</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>Run Test Cases</span>
+                </>
+              )}
             </button>
 
             <button

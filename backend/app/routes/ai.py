@@ -14,6 +14,9 @@ def explain_concept():
     question = data.get('question', '').strip()
     career_goal = data.get('career_goal', 'AI/ML')
 
+    if len(question) > 1000:
+        return jsonify({"error": "Question exceeds maximum allowed limit of 1,000 characters."}), 400
+
     task_title = "General Software Engineering"
     if task_id:
         task = db_session.query(DailyTask).filter_by(id=task_id).first()
@@ -36,6 +39,9 @@ def get_hint():
     task_id = data.get('task_id')
     submitted_code = data.get('submitted_code', '')
     current_error = data.get('current_error', '')
+
+    if len(submitted_code) > 10000 or len(current_error) > 2000:
+        return jsonify({"error": "Code or error input exceeds maximum allowed length."}), 400
 
     if not task_id:
         return jsonify({"error": "task_id is required"}), 400

@@ -7,11 +7,7 @@ import {
   Database, 
   Globe, 
   Split, 
-  BarChart3, 
-  CheckCircle, 
-  Flame, 
-  Bot, 
-  ShieldCheck 
+  BarChart3 
 } from 'lucide-react';
 
 export default function LandingPage({ onGetStarted, onExploreExperiment }) {

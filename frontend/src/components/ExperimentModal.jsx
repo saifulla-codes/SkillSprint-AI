@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Split, CheckCircle2, ArrowRight, Server, ShieldCheck, BarChart3 } from 'lucide-react';
+import { X, Split, BarChart3 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function ExperimentModal({ isOpen, onClose, onNavigateToHub }) {

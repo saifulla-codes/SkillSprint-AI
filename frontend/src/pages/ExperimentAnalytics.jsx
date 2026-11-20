@@ -2,18 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
 import { 
   Split, 
-  BarChart3, 
-  CheckCircle2, 
   AlertTriangle, 
-  TrendingUp, 
-  Layers, 
   RefreshCw, 
-  ShieldCheck, 
-  Sliders, 
-  ArrowUpRight, 
   Server, 
-  Cpu, 
-  HelpCircle 
+  Cpu 
 } from 'lucide-react';
 import { 
   BarChart, 
@@ -22,9 +14,7 @@ import {
   YAxis, 
   Tooltip, 
   ResponsiveContainer, 
-  Cell, 
-  CartesianGrid, 
-  Legend 
+  CartesianGrid 
 } from 'recharts';
 
 export default function ExperimentAnalytics() {
@@ -33,22 +23,22 @@ export default function ExperimentAnalytics() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetchAnalytics(cohort);
-  }, [cohort]);
-
-  const fetchAnalytics = async (selectedCohort) => {
-    setIsRefreshing(true);
+  const fetchAnalytics = async (selectedCohort, isManualRefresh = false) => {
+    if (isManualRefresh) setIsRefreshing(true);
     try {
       const res = await api.getAnalytics(selectedCohort);
       setData(res);
     } catch (err) {
       console.error("Failed to load experiment analytics:", err);
     } finally {
-      setIsRefreshing(false);
+      if (isManualRefresh) setIsRefreshing(false);
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchAnalytics(cohort, false);
+  }, [cohort]);
 
   if (isLoading) {
     return (
@@ -139,7 +129,7 @@ export default function ExperimentAnalytics() {
           </div>
 
           <button
-            onClick={() => fetchAnalytics(cohort)}
+            onClick={() => fetchAnalytics(cohort, true)}
             disabled={isRefreshing}
             className="p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition-colors"
             title="Refresh Telemetry"
@@ -200,8 +190,8 @@ export default function ExperimentAnalytics() {
         </div>
       </div>
 
-      {/* Primary & Secondary Metric Comparison Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {/* Primary, Secondary & Velocity Metric Comparison Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Card 1: Primary Metric (first_task_completed) */}
         <div className="p-6 rounded-2xl bg-gradient-to-b from-slate-900 to-slate-950 border border-slate-800 shadow-xl space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
@@ -236,7 +226,7 @@ export default function ExperimentAnalytics() {
           </div>
 
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            Tests whether investing upfront time in a 3-question diagnostic (Variant B) creates emotional investment that drives higher follow-through on the first coding exercise.
+            Tests whether upfront investment in diagnostic questions creates engagement that drives higher completion of the first code sprint.
           </p>
         </div>
 
@@ -275,6 +265,54 @@ export default function ExperimentAnalytics() {
 
           <p className="text-[11px] text-slate-400 leading-relaxed">
             Observes the drop-off rate created by introducing assessment questions vs a 1-click start.
+          </p>
+        </div>
+
+        {/* Card 3: Velocity Metric (time_to_first_task) */}
+        <div className="p-6 rounded-2xl bg-gradient-to-b from-slate-900 to-slate-950 border border-slate-800 shadow-xl space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <span className="text-[10px] font-mono uppercase text-indigo-400 font-semibold block">VELOCITY METRIC</span>
+              <h3 className="text-base font-bold text-white tracking-tight">Time to First Task</h3>
+            </div>
+            <div className="text-right">
+              <span className="text-[10px] font-mono text-slate-400">Difference</span>
+              <div className="text-base font-bold font-mono text-emerald-400">
+                {comp.time_to_first_task_diff_seconds !== null && comp.time_to_first_task_diff_seconds !== undefined
+                  ? `${comp.time_to_first_task_diff_seconds > 0 ? '-' : '+'}${Math.abs(comp.time_to_first_task_diff_seconds)}s`
+                  : 'N/A'}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+              <span className="text-[10px] font-mono text-slate-400 block mb-1">Variant A (Quick Start)</span>
+              <div className="text-xl font-bold font-mono text-white">
+                {varA.time_to_first_task?.formatted_avg || 'N/A'}
+              </div>
+              <span className="text-[10px] text-slate-500">
+                {varA.time_to_first_task?.sample_size > 0 
+                  ? `Median: ${varA.time_to_first_task.median_seconds}s (N=${varA.time_to_first_task.sample_size})` 
+                  : 'No completions yet'}
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-indigo-500/30">
+              <span className="text-[10px] font-mono text-indigo-300 block mb-1">Variant B (Guided Start)</span>
+              <div className="text-xl font-bold font-mono text-emerald-400">
+                {varB.time_to_first_task?.formatted_avg || 'N/A'}
+              </div>
+              <span className="text-[10px] text-slate-500">
+                {varB.time_to_first_task?.sample_size > 0 
+                  ? `Median: ${varB.time_to_first_task.median_seconds}s (N=${varB.time_to_first_task.sample_size})` 
+                  : 'No completions yet'}
+              </span>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            Measures cognitive readiness: Evaluates whether guided calibration speeds up time-to-completion once students begin Task 1.
           </p>
         </div>
       </div>

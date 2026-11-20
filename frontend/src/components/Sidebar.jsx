@@ -3,7 +3,6 @@ import {
   LayoutDashboard, 
   Map, 
   Code2, 
-  BarChart3, 
   Bot, 
   Settings, 
   FlaskConical,

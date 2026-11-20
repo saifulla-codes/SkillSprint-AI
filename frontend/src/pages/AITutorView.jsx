@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { Bot, Sparkles, Send, BookOpen, Lightbulb, Code2, Loader2, ArrowRight } from 'lucide-react';
+import { Bot, Send, Lightbulb, Code2, Loader2 } from 'lucide-react';
 
 export default function AITutorView({ onOpenTasks }) {
   const { user } = useAuth();

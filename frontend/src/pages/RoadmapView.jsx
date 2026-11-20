@@ -1,15 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
-import { Map, CheckCircle2, Circle, ArrowRight, Sparkles, Layers, Cpu } from 'lucide-react';
+import { Map, CheckCircle2, ArrowRight } from 'lucide-react';
 
 export default function RoadmapView({ onStartChallenge }) {
   const [roadmap, setRoadmap] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSwitching, setIsSwitching] = useState(false);
-
-  useEffect(() => {
-    loadRoadmap();
-  }, []);
 
   const loadRoadmap = async () => {
     try {
@@ -21,6 +17,10 @@ export default function RoadmapView({ onStartChallenge }) {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadRoadmap();
+  }, []);
 
   const handleSwitchTrack = async (goal) => {
     setIsSwitching(true);

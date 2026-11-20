@@ -1,21 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { Settings, User, Mail, Award, Flame, Clock, Split, Save, CheckCircle2 } from 'lucide-react';
+import { Settings, Split, Save, CheckCircle2 } from 'lucide-react';
 
 export default function ProfileSettings() {
   const { user, variant, refreshUser } = useAuth();
-  const [displayName, setDisplayName] = useState('');
-  const [dailyMinutes, setDailyMinutes] = useState(20);
-  const [experienceLevel, setExperienceLevel] = useState('Beginner');
+  const [displayName, setDisplayName] = useState(user?.profile?.display_name || '');
+  const [dailyMinutes, setDailyMinutes] = useState(user?.profile?.daily_goal_minutes || 20);
+  const [experienceLevel, setExperienceLevel] = useState(user?.profile?.experience_level || 'Beginner');
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   useEffect(() => {
     if (user?.profile) {
-      setDisplayName(user.profile.display_name || '');
-      setDailyMinutes(user.profile.daily_goal_minutes || 20);
-      setExperienceLevel(user.profile.experience_level || 'Beginner');
+      setDisplayName(prev => prev || user.profile.display_name || '');
+      setDailyMinutes(prev => prev || user.profile.daily_goal_minutes || 20);
+      setExperienceLevel(prev => prev || user.profile.experience_level || 'Beginner');
     }
   }, [user]);
 

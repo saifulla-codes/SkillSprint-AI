@@ -51,6 +51,7 @@ export const api = {
   getTodayTasks: () => apiRequest('/tasks/today'),
   getTask: (id) => apiRequest(`/tasks/${id}`),
   startTask: (id) => apiRequest(`/tasks/${id}/start`, { method: 'POST' }),
+  validateTask: (id, payload) => apiRequest(`/tasks/${id}/validate`, { method: 'POST', body: JSON.stringify(payload) }),
   completeTask: (id, payload) => apiRequest(`/tasks/${id}/complete`, { method: 'POST', body: JSON.stringify(payload) }),
 
   // AI Assistant

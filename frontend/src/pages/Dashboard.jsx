@@ -5,7 +5,6 @@ import {
   Flame, 
   Award, 
   Map, 
-  CheckCircle2, 
   Clock, 
   ArrowRight, 
   Split, 
@@ -17,13 +16,9 @@ import {
 } from 'lucide-react';
 
 export default function Dashboard({ onNavigateToTasks, onNavigateToRoadmap, onNavigateToExperiment }) {
-  const { user, variant } = useAuth();
+  const { variant } = useAuth();
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    fetchDashboard();
-  }, []);
 
   const fetchDashboard = async () => {
     try {
@@ -35,6 +30,10 @@ export default function Dashboard({ onNavigateToTasks, onNavigateToRoadmap, onNa
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchDashboard();
+  }, []);
 
   if (isLoading) {
     return (
