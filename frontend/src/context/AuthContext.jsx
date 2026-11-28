@@ -68,6 +68,20 @@ export function AuthProvider({ children }) {
     setOnboardingCompleted(true);
   };
 
+  const updateUserProfile = useCallback((profileData) => {
+    if (!profileData) return;
+    setUser(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        profile: {
+          ...(prev.profile || {}),
+          ...profileData
+        }
+      };
+    });
+  }, []);
+
   return (
     <AuthContext.Provider value={{
       user,
@@ -79,7 +93,8 @@ export function AuthProvider({ children }) {
       register,
       logout,
       markOnboardingDone,
-      refreshUser: fetchCurrentUser
+      refreshUser: fetchCurrentUser,
+      updateUserProfile
     }}>
       {children}
     </AuthContext.Provider>

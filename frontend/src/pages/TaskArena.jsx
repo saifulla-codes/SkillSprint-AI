@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { 
   Play, 
   CheckCircle2, 
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 
 export default function TaskArena() {
+  const { refreshUser, updateUserProfile } = useAuth();
   const [tasks, setTasks] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
   const [code, setCode] = useState('');
@@ -123,6 +125,17 @@ export default function TaskArena() {
 
       // Update task list status locally
       setTasks(prev => prev.map(t => t.id === selectedTask.id ? { ...t, user_status: 'completed' } : t));
+
+      // Synchronize authoritative user profile across navigation and cockpit
+      if (updateUserProfile && (res.streak_count !== undefined || res.total_points !== undefined)) {
+        updateUserProfile({
+          streak_count: res.streak_count,
+          total_points: res.total_points
+        });
+      }
+      if (refreshUser) {
+        refreshUser().catch(console.error);
+      }
     } catch (err) {
       console.error("Submission failed:", err);
       if (err.data?.validation) {

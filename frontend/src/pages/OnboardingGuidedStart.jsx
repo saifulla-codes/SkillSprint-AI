@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 
 export default function OnboardingGuidedStart({ onComplete }) {
-  const { markOnboardingDone } = useAuth();
+  const { markOnboardingDone, updateUserProfile, refreshUser } = useAuth();
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -63,6 +63,16 @@ export default function OnboardingGuidedStart({ onComplete }) {
         daily_goal_minutes: dailyMinutes,
         weekly_hours_commitment: weeklyHours
       });
+      if (updateUserProfile) {
+        updateUserProfile({
+          career_goal: careerGoal,
+          experience_level: experienceLevel,
+          daily_goal_minutes: dailyMinutes
+        });
+      }
+      if (refreshUser) {
+        refreshUser().catch(console.error);
+      }
       markOnboardingDone();
       onComplete(res);
     } catch (err) {

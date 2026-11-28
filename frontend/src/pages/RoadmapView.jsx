@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { Map, CheckCircle2, ArrowRight } from 'lucide-react';
 
 export default function RoadmapView({ onStartChallenge }) {
+  const { refreshUser, updateUserProfile } = useAuth();
   const [roadmap, setRoadmap] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSwitching, setIsSwitching] = useState(false);
@@ -27,6 +29,12 @@ export default function RoadmapView({ onStartChallenge }) {
     try {
       const res = await api.switchTrack({ career_goal: goal });
       setRoadmap(res.roadmap);
+      if (updateUserProfile) {
+        updateUserProfile({ career_goal: goal });
+      }
+      if (refreshUser) {
+        refreshUser().catch(console.error);
+      }
     } catch (err) {
       console.error("Track switch error:", err);
     } finally {

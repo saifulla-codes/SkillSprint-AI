@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import { Cpu, Database, Globe, Code2, ArrowRight, Zap, CheckCircle2, Split } from 'lucide-react';
 
 export default function OnboardingQuickStart({ onComplete }) {
-  const { markOnboardingDone } = useAuth();
+  const { markOnboardingDone, updateUserProfile, refreshUser } = useAuth();
   const [selectedGoal, setSelectedGoal] = useState('AI/ML');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -48,6 +48,12 @@ export default function OnboardingQuickStart({ onComplete }) {
     setIsSubmitting(true);
     try {
       const res = await api.quickStart({ career_goal: selectedGoal });
+      if (updateUserProfile) {
+        updateUserProfile({ career_goal: selectedGoal });
+      }
+      if (refreshUser) {
+        refreshUser().catch(console.error);
+      }
       markOnboardingDone();
       onComplete(res);
     } catch (err) {

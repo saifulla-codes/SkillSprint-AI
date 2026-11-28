@@ -16,3 +16,11 @@ frontend/.vite/
 # OS
 .DS_Store
 Thumbs.db
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Generated files
+.DS_Store

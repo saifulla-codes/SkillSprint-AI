@@ -57,6 +57,7 @@ export const api = {
   // AI Assistant
   explainConcept: (payload) => apiRequest('/ai/explain', { method: 'POST', body: JSON.stringify(payload) }),
   getTaskHint: (payload) => apiRequest('/ai/hint', { method: 'POST', body: JSON.stringify(payload) }),
+  getSkillGapAnalysis: () => apiRequest('/ai/skill-gap'),
 
   // Profile
   getProfile: () => apiRequest('/profile'),

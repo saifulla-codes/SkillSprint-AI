@@ -3,6 +3,7 @@ from sqlalchemy import Column, Integer, String, DateTime, Date, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from werkzeug.security import generate_password_hash, check_password_hash
 from app.database import Base
+from app.utils.timezone import get_current_local_date
 
 class User(Base):
     __tablename__ = 'users'
@@ -53,18 +54,32 @@ class UserProfile(Base):
 
     user = relationship("User", back_populates="profile")
 
-    def record_activity(self):
-        today = date.today()
+    @property
+    def current_streak(self) -> int:
+        if not self.last_active_date:
+            return 0
+        today = get_current_local_date()
+        days_diff = (today - self.last_active_date).days
+        if days_diff < 0:
+            return self.streak_count or 1
+        if days_diff > 1:
+            return 0
+        return self.streak_count or 0
+
+    def record_activity(self, active_date=None):
+        today = active_date or get_current_local_date()
         if self.last_active_date is None:
             self.streak_count = 1
         elif self.last_active_date == today:
-            pass  # Already recorded today
+            pass  # Already recorded today in local calendar day
         elif (today - self.last_active_date).days == 1:
             self.streak_count += 1
+        elif (today - self.last_active_date).days <= 0:
+            pass  # Same day or clock boundary guard
         else:
             self.streak_count = 1  # Reset streak if broken
         
-        if self.streak_count > self.longest_streak:
+        if (self.streak_count or 0) > (self.longest_streak or 0):
             self.longest_streak = self.streak_count
         self.last_active_date = today
 
@@ -76,7 +91,7 @@ class UserProfile(Base):
             "career_goal": self.career_goal,
             "experience_level": self.experience_level,
             "daily_goal_minutes": self.daily_goal_minutes,
-            "streak_count": self.streak_count,
+            "streak_count": self.current_streak,
             "longest_streak": self.longest_streak,
             "total_points": self.total_points,
             "last_active_date": self.last_active_date.isoformat() if self.last_active_date else None

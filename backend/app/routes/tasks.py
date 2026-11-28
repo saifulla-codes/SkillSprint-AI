@@ -7,6 +7,7 @@ from app.models.task import DailyTask, UserTaskCompletion
 from app.models.roadmap import LearningRoadmap, RoadmapMilestone
 from app.services.experiment_service import experiment_service
 from app.services.code_evaluator import execute_code_validation
+from app.utils.timezone import to_local_date
 
 tasks_bp = Blueprint('tasks', __name__, url_prefix='/api/v1/tasks')
 
@@ -129,6 +130,8 @@ def complete_task(task_id: int):
             }), 400
 
     completion = db_session.query(UserTaskCompletion).filter_by(user_id=user_id, task_id=task_id).first()
+    was_already_completed = (completion is not None and completion.status == "completed")
+
     if not completion:
         completion = UserTaskCompletion(
             user_id=user_id,
@@ -142,16 +145,20 @@ def complete_task(task_id: int):
     completion.submitted_code = submitted_code
     completion.time_taken_seconds = time_taken_seconds
     completion.points_earned = task.points
-    completion.completed_at = datetime.now(timezone.utc)
+    now_utc = datetime.now(timezone.utc)
+    if not was_already_completed:
+        completion.completed_at = now_utc
 
-    # Update User Profile (streak and points)
+    # Update User Profile (streak and points) using local calendar date (Asia/Kolkata)
+    local_date = to_local_date(now_utc)
     profile = db_session.query(UserProfile).filter_by(user_id=user_id).first()
     if profile:
-        profile.total_points += task.points
-        profile.record_activity()
+        if not was_already_completed:
+            profile.total_points += task.points
+        profile.record_activity(active_date=local_date)
 
     # If this is the user's first task, trigger primary experiment metric: first_task_completed!
-    if task.is_first_task:
+    if task.is_first_task and not was_already_completed:
         experiment_service.record_event(
             user_id=user_id,
             event_name="first_task_completed",
@@ -170,17 +177,19 @@ def complete_task(task_id: int):
         if task.is_first_task:
             first_milestone = roadmap.milestones[0]
             first_milestone.is_completed = True
-            first_milestone.completed_at = datetime.now(timezone.utc)
+            if not first_milestone.completed_at:
+                first_milestone.completed_at = now_utc
         roadmap.recalculate_progress()
 
     db_session.commit()
 
+    points_awarded = task.points if not was_already_completed else 0
     return jsonify({
-        "message": "Task completed successfully!",
-        "points_awarded": task.points,
-        "total_points": profile.total_points if profile else task.points,
-        "streak_count": profile.streak_count if profile else 1,
+        "message": "Task completed successfully!" if not was_already_completed else "Task solution updated successfully!",
+        "points_awarded": points_awarded,
+        "total_points": profile.total_points if profile else points_awarded,
+        "streak_count": profile.current_streak if profile else 1,
         "task_id": task_id,
         "status": "completed",
-        "is_primary_metric_achieved": task.is_first_task
+        "is_primary_metric_achieved": task.is_first_task and not was_already_completed
     }), 200

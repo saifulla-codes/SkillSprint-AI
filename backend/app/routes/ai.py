@@ -1,7 +1,9 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app.database import db_session
-from app.models.task import DailyTask
+from app.models.user import User, UserProfile
+from app.models.roadmap import LearningRoadmap, SkillAssessment
+from app.models.task import DailyTask, UserTaskCompletion
 from app.services.gemini_service import gemini_service
 
 ai_bp = Blueprint('ai', __name__, url_prefix='/api/v1/ai')
@@ -56,4 +58,49 @@ def get_hint():
         submitted_code=submitted_code,
         current_error=current_error
     )
+    return jsonify(result), 200
+
+
+@ai_bp.route('/skill-gap', methods=['GET'])
+@jwt_required()
+def get_skill_gap():
+    """
+    Feature 2: AI Skill Gap Analyzer endpoint.
+    Synthesizes student's actual career goal, diagnostic profile, completed tasks,
+    and roadmap progress into an objective gap analysis with targeted next actions.
+    """
+    user_id = int(get_jwt_identity())
+    user = db_session.query(User).filter_by(id=user_id).first()
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+
+    profile = user.profile
+    career_goal = profile.career_goal if profile else "AI/ML"
+    experience_level = profile.experience_level if profile else "Beginner"
+
+    # Fetch assessment if user completed Guided Start
+    assessment = db_session.query(SkillAssessment).filter_by(user_id=user_id).first()
+    familiar_tech = assessment.familiar_technologies if assessment and assessment.familiar_technologies else []
+
+    # Fetch active roadmap and milestones
+    roadmap = db_session.query(LearningRoadmap).filter_by(user_id=user_id, is_active=True).first()
+    completed_milestones = []
+    pending_milestones = []
+    if roadmap and roadmap.milestones:
+        completed_milestones = [m.title for m in roadmap.milestones if m.is_completed]
+        pending_milestones = [m.title for m in roadmap.milestones if not m.is_completed]
+
+    # Fetch task completions
+    completions = db_session.query(UserTaskCompletion).filter_by(user_id=user_id, status='completed').all()
+    completed_tasks = [{"task_id": c.task_id, "points": c.points_earned} for c in completions]
+
+    result = gemini_service.analyze_skill_gaps(
+        career_goal=career_goal,
+        experience_level=experience_level,
+        familiar_tech=familiar_tech,
+        completed_milestones=completed_milestones,
+        pending_milestones=pending_milestones,
+        completed_tasks=completed_tasks
+    )
+
     return jsonify(result), 200
